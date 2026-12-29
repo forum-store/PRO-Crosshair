@@ -1,4 +1,4 @@
-name: Crosshair Studio APK Build
+name: Crosshair Studio Cyber Gojo APK
 
 on:
   workflow_dispatch:
@@ -30,11 +30,15 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Extract Android ZIP
+        shell: bash
         run: |
-          ZIP=$(find . -maxdepth 3 -name "Crosshair-Studio-Android-Source.zip" | head -n 1)
+          ZIP=$(find . -maxdepth 3 -type f \
+            -name "Crosshair-Studio-Android-Source-FIXED.zip" \
+            | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ZIP NOT FOUND"
+            echo "ERROR: ZIP FIXED tidak ditemukan"
+            find . -maxdepth 3 -type f
             exit 1
           fi
 
@@ -43,57 +47,49 @@ jobs:
 
       - name: Locate Android Project
         id: project
+        shell: bash
         run: |
           SETTINGS=$(find extracted -type f \
-            \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+            \( -name settings.gradle -o -name settings.gradle.kts \) \
+            | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "Gradle project not found"
+            echo "ERROR: Gradle project tidak ditemukan"
+            find extracted -maxdepth 6 -type f
             exit 1
           fi
 
           DIR=$(dirname "$SETTINGS")
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Project: $DIR"
 
-      - name: Fix Java Source
+          echo "Project ditemukan: $DIR"
+          ls -la "$DIR"
+
+      - name: Check Java Source
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
+          FILE=$(find app/src/main/java -name MainActivity.java | head -n 1)
 
-          files = list(Path("app/src/main/java").rglob("MainActivity.java"))
+          if [ -z "$FILE" ]; then
+            echo "ERROR: MainActivity.java tidak ditemukan"
+            exit 1
+          fi
 
-          if not files:
-              raise SystemExit("MainActivity.java not found")
-
-          file = files[0]
-          source = file.read_text()
-
-          pattern = r'TextView\s+title\s*=\s*text\(\s*"INFINITE\s+SIGHT"\s*,\s*30\s*,\s*Color\.WHITE\s*,\s*true\s*\)\s*;'
-
-          fixed, count = re.subn(
-              pattern,
-              'TextView title=text("INFINITE SIGHT",30,Color.WHITE,true);',
-              source
-          )
-
-          if count:
-              file.write_text(fixed)
-              print("Java text syntax fixed.")
-          else:
-              print("Target text already fixed or different; checking compilation.")
+          echo "Memeriksa: $FILE"
+          grep -n "INFINITE" "$FILE" || true
 
       - name: Build Debug APK
         working-directory: ${{ steps.project.outputs.dir }}
         run: |
-          gradle assembleDebug --no-daemon --stacktrace
+          gradle assembleDebug \
+            --no-daemon \
+            --stacktrace
 
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Crosshair-Studio-APK
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          name: Crosshair-Studio-Cyber-Gojo-APK
+          path: |
+            **/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
